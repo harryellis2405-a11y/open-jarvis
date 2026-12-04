@@ -439,3 +439,7 @@ GitHub: https://github.com/tokenarc/open-jarvis
 ## License
 
 MIT
+
+## JARVIS Android wake word
+
+The standalone JARVIS Android build uses the on-device openWakeWord `HEY_JARVIS` model. Wake detection is processed locally and does not require a Picovoice account or AccessKey. Android may still restrict microphone foreground services or automatic activity launches depending on device and lock-screen state.
