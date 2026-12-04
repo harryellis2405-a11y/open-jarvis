@@ -15,6 +15,7 @@ public class WakeWordService extends Service {
     private SpeechRecognizer recognizer;
     private Handler handler;
     private boolean active = false;
+    private boolean listening = false;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -25,7 +26,8 @@ public class WakeWordService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             active = false;
-            if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); recognizer = null; }
+            handler.removeCallbacksAndMessages(null);
+            destroyRecognizer();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -37,7 +39,7 @@ public class WakeWordService extends Service {
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
-        scheduleListen(400);
+        scheduleListen(700);
         return START_STICKY;
     }
 
@@ -64,36 +66,82 @@ public class WakeWordService extends Service {
     }
 
     private void scheduleListen(long delay) {
-        if (handler != null) handler.postDelayed(this::listen, delay);
+        if (handler != null && active) {
+            handler.removeCallbacks(listenRunnable);
+            handler.postDelayed(listenRunnable, delay);
+        }
+    }
+
+    private final Runnable listenRunnable = this::listen;
+
+    private void ensureRecognizer() {
+        if (recognizer != null || !SpeechRecognizer.isRecognitionAvailable(this)) return;
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle b) { listening = true; }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float v) { }
+            @Override public void onBufferReceived(byte[] b) { }
+            @Override public void onEndOfSpeech() { listening = false; }
+            @Override public void onError(int error) {
+                listening = false;
+                if (active) scheduleListen(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1800 : 1200);
+            }
+            @Override public void onResults(Bundle b) {
+                listening = false;
+                ArrayList<String> matches = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null) {
+                    for (String match : matches) {
+                        if (containsWakePhrase(match)) {
+                            detect(match);
+                            break;
+                        }
+                    }
+                }
+                if (active) scheduleListen(900);
+            }
+            @Override public void onPartialResults(Bundle b) { }
+            @Override public void onEvent(int e, Bundle b) { }
+        });
     }
 
     private void listen() {
-        if (!active || !SpeechRecognizer.isRecognitionAvailable(this)) return;
+        if (!active || listening) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            scheduleListen(5000);
+            return;
+        }
         try {
-            if (recognizer != null) { recognizer.destroy(); recognizer = null; }
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle b) { }
-                @Override public void onBeginningOfSpeech() { }
-                @Override public void onRmsChanged(float v) { }
-                @Override public void onBufferReceived(byte[] b) { }
-                @Override public void onEndOfSpeech() { }
-                @Override public void onError(int error) { retry(1000); }
-                @Override public void onResults(Bundle b) {
-                    ArrayList<String> matches = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty()) detect(matches.get(0));
-                    retry(450);
-                }
-                @Override public void onPartialResults(Bundle b) { }
-                @Override public void onEvent(int e, Bundle b) { }
-            });
+            ensureRecognizer();
+            if (recognizer == null) {
+                scheduleListen(5000);
+                return;
+            }
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GB");
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            // Ask the speech provider to keep each capture session open through
+            // long pauses, reducing repeated microphone release/reacquisition.
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 60000L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 60000L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 60000L);
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
             recognizer.startListening(intent);
-        } catch (Exception e) { retry(2000); }
+            listening = true;
+        } catch (Exception e) {
+            listening = false;
+            scheduleListen(2000);
+        }
+    }
+
+    private boolean containsWakePhrase(String spoken) {
+        if (spoken == null) return false;
+        String lower = spoken.toLowerCase(Locale.UK);
+        return lower.contains("hey jarvis") || lower.contains("hi jarvis")
+                || lower.contains("okay jarvis") || lower.contains("ok jarvis")
+                || lower.equals("jarvis") || lower.startsWith("jarvis ");
     }
 
     private void detect(String spoken) {
@@ -113,22 +161,23 @@ public class WakeWordService extends Service {
         }
     }
 
-    private void retry(long delay) {
-        if (handler != null) {
-            handler.removeCallbacksAndMessages(null);
-            if (active) handler.postDelayed(this::listen, delay);
+    private void destroyRecognizer() {
+        listening = false;
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) { }
+            try { recognizer.destroy(); } catch (Exception ignored) { }
+            recognizer = null;
         }
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        // Foreground service is intentionally retained when the launcher task is swiped away.
         super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {
         active = false;
         if (handler != null) handler.removeCallbacksAndMessages(null);
-        if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+        destroyRecognizer();
         super.onDestroy();
     }
 
