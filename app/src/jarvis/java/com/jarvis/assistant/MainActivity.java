@@ -36,6 +36,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private LinearLayout conversation;
     private TextView status;
     private SpeechRecognizer recognizer;
+    private JarvisBrain brain;
+    private final StringBuilder aiReplyBuffer = new StringBuilder();
     private TextToSpeech speech;
     private SharedPreferences memory;
     private boolean speechReady = false;
@@ -55,6 +57,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         buildInterface();
         restoreHistory();
         addLine("JARVIS", "Systems online. Standing by for your command.");
+        brain = new JarvisBrain(this, new JarvisBrain.Listener() {
+            @Override public void onStatus(String message) { status.setText(message); }
+            @Override public void onReady() {
+                status.setText("LOCAL AI ONLINE • READY");
+                addLine("JARVIS", "My local intelligence is online. At your service.");
+            }
+            @Override public void onReplyChunk(String chunk) { aiReplyBuffer.append(chunk); }
+            @Override public void onReplyComplete(String reply) {
+                String answer = reply == null || reply.trim().isEmpty() ? "I beg your pardon, I did not formulate a response." : reply.trim();
+                addLine("JARVIS", answer);
+                if (speechReady && speech != null) speech.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis_ai_reply");
+                aiReplyBuffer.setLength(0);
+                status.setText("LOCAL AI ONLINE • STANDBY");
+            }
+            @Override public void onError(String message) {
+                addLine("JARVIS", message);
+                if (speechReady && speech != null) speech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_ai_error");
+                status.setText("LOCAL AI NEEDS ATTENTION");
+            }
+        });
+        brain.start();
         String firstCommand = getIntent().getStringExtra("jarvis_wake_command");
         if (firstCommand != null && !firstCommand.isEmpty()) handleCommand(firstCommand);
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -281,8 +304,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         } else if (lower.contains("stop talking") || lower.equals("be quiet")) {
             if (speech != null) speech.stop();
             addLine("JARVIS", "Of course.");
+        } else if (brain != null && brain.isReady()) {
+            aiReplyBuffer.setLength(0);
+            status.setText("JARVIS IS THINKING…");
+            brain.send(command);
         } else {
-            respond("I heard you say: " + command + ". My offline assistant functions are active, but open-ended AI answers need a model. I can still tell the time and date, open Android settings, and remember notes on this phone.");
+            respond("My local intelligence is still initialising. Please give me a moment, sir.");
         }
     }
 
@@ -369,6 +396,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         handler.removeCallbacksAndMessages(null);
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
         if (speech != null) { speech.stop(); speech.shutdown(); speech = null; }
+        if (brain != null) { brain.close(); brain = null; }
         super.onDestroy();
     }
 }
