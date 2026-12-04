@@ -80,6 +80,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         brain.start();
         String firstCommand = getIntent().getStringExtra("jarvis_wake_command");
         if (firstCommand != null && !firstCommand.isEmpty()) handleCommand(firstCommand);
+        else if (getIntent().getBooleanExtra("jarvis_wake_detected", false)) {
+            handler.postDelayed(this::captureSpokenCommand, 450);
+        }
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
@@ -227,6 +230,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         setIntent(intent);
         String command = intent.getStringExtra("jarvis_wake_command");
         if (command != null && !command.isEmpty()) handleCommand(command);
+        else if (intent.getBooleanExtra("jarvis_wake_detected", false)) captureSpokenCommand();
         else status.setText("●  SYSTEM ONLINE  /  STANDBY");
     }
 
@@ -238,6 +242,47 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
         startWakeService();
         status.setText("●  MICROPHONE STANDBY ACTIVE");
+    }
+
+    private void captureSpokenCommand() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            respond("Speech recognition is unavailable on this device.");
+            return;
+        }
+        try {
+            if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { status.setText("LISTENING FOR YOUR COMMAND"); }
+                @Override public void onBeginningOfSpeech() { status.setText("COMMAND RECEIVED"); }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { status.setText("PROCESSING"); }
+                @Override public void onError(int error) {
+                    status.setText("READY • SAY “HEY JARVIS” AGAIN");
+                    if (speech != null && speechReady) speech.speak("I didn't catch that. Please try again.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_retry");
+                    if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String command = matches == null || matches.isEmpty() ? "" : matches.get(0);
+                    if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+                    if (command.trim().isEmpty()) respond("I didn't catch that. Please try again.");
+                    else handleCommand(command);
+                }
+                @Override public void onPartialResults(Bundle partialResults) { }
+                @Override public void onEvent(int eventType, Bundle params) { }
+            });
+            Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            request.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GB");
+            request.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            request.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+            recognizer.startListening(request);
+        } catch (Exception error) {
+            status.setText("VOICE INPUT UNAVAILABLE");
+            respond("I'm unable to access speech recognition at present.");
+        }
     }
 
     private void processWakePhrase(String raw) {
