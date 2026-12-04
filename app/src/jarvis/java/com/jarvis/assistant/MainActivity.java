@@ -154,7 +154,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         startService(service);
     }
 
-    @Override protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);\n        setIntent(intent);\n        String command = intent.getStringExtra("jarvis_wake_command");\n        if (command != null && !command.isEmpty()) handleCommand(command);\n        else status.setText("●  SYSTEM ONLINE  /  STANDBY");\n    }\n\n    private void startListening() {
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String command = intent.getStringExtra("jarvis_wake_command");
+        if (command != null && !command.isEmpty()) handleCommand(command);
+        else status.setText("●  SYSTEM ONLINE  /  STANDBY");
+    }
+
+    private void startListening() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
