@@ -23,7 +23,7 @@ jobs:
       - name: Set up Gradle 8.2
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.2'
+          gradle-version: '8.13'
       - name: Build JARVIS APK
         run: gradle --no-daemon --max-workers=2 :app:assembleDebug --stacktrace
       - name: Upload JARVIS APK
