@@ -1,4 +1,5 @@
 # Build workflow for the Android phone APK.
+# Triggered after correcting the Material theme dependency.
 name: Build Android APK
 
 on:
