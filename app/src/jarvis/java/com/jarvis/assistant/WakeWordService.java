@@ -70,6 +70,7 @@ public class WakeWordService extends Service {
             active = true;
             detector.start(score -> {
                 Log.i("JARVIS_WAKE", "Hey JARVIS detected, score=" + score);
+                stopDetector();
                 launchJarvis();
             });
         } catch (Exception error) {
