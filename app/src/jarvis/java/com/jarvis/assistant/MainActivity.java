@@ -9,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -37,6 +39,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private TextToSpeech speech;
     private SharedPreferences memory;
     private boolean speechReady = false;
+    private boolean listening = false;
+    private boolean screenActive = true;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final int cyan = Color.rgb(73, 220, 255);
     private final int muted = Color.rgb(145, 177, 194);
     private final int background = Color.rgb(4, 12, 22);
@@ -49,10 +54,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         speech = new TextToSpeech(this, this);
         buildInterface();
         restoreHistory();
-        addLine("JARVIS", "Good evening. JARVIS is online. How may I assist you?");
+        addLine("JARVIS", "Good evening. JARVIS is online. Say “Hey JARVIS” whenever you need me.");
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
+        } else {
+            startListening();
         }
     }
 
@@ -97,9 +104,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         scroll.addView(conversation);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        Button listen = makeButton("TAP TO SPEAK");
-        listen.setOnClickListener(v -> startListening());
-        root.addView(listen, new LinearLayout.LayoutParams(-1, dp(58)));
+        TextView wakeHint = new TextView(this);
+        wakeHint.setText("HANDS-FREE  •  SAY “HEY JARVIS”");
+        wakeHint.setTextColor(cyan);
+        wakeHint.setTextSize(12);
+        wakeHint.setGravity(Gravity.CENTER);
+        root.addView(wakeHint, new LinearLayout.LayoutParams(-1, dp(58)));
 
         Button clear = makeButton("CLEAR CONVERSATION");
         clear.setTextSize(10);
@@ -139,20 +149,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (recognizer != null) recognizer.destroy();
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) { status.setText("LISTENING…"); }
+                @Override public void onReadyForSpeech(Bundle params) { listening = true; status.setText("LISTENING FOR “HEY JARVIS”"); }
                 @Override public void onBeginningOfSpeech() { status.setText("I'M LISTENING"); }
                 @Override public void onRmsChanged(float rmsdB) { }
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() { status.setText("PROCESSING…"); }
                 @Override public void onError(int error) {
-                    status.setText("SYSTEM READY");
-                    if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                        Toast.makeText(MainActivity.this, "I couldn't hear that. Please try again.", Toast.LENGTH_SHORT).show();
+                    listening = false;
+                    status.setText("RE-ARMING WAKE WORD…");
+                    scheduleListening(900);
                 }
                 @Override public void onResults(Bundle results) {
-                    status.setText("SYSTEM READY");
+                    listening = false;
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty()) handleCommand(matches.get(0));
+                    if (matches != null && !matches.isEmpty()) processWakePhrase(matches.get(0));
+                    else status.setText("LISTENING FOR “HEY JARVIS”");
+                    scheduleListening(3000);
                 }
                 @Override public void onPartialResults(Bundle partialResults) { }
                 @Override public void onEvent(int eventType, Bundle params) { }
@@ -160,13 +172,48 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GB");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say Hey JARVIS");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             recognizer.startListening(intent);
         } catch (Exception ex) {
-            status.setText("SYSTEM READY");
-            respond("I couldn't start the microphone. Please check the microphone permission.");
+            listening = false;
+            status.setText("WAKE WORD UNAVAILABLE");
+            scheduleListening(2500);
         }
+    }
+
+    private void processWakePhrase(String raw) {
+        String spoken = raw == null ? "" : raw.trim();
+        String lower = spoken.toLowerCase(Locale.UK);
+        String[] wakeWords = {"hey jarvis", "hi jarvis", "okay jarvis", "ok jarvis", "jarvis"};
+        boolean activated = false;
+        String command = spoken;
+        for (String wake : wakeWords) {
+            int at = lower.indexOf(wake);
+            if (at >= 0) {
+                command = spoken.substring(at + wake.length()).trim();
+                activated = true;
+                break;
+            }
+        }
+        if (!activated) {
+            status.setText("LISTENING FOR “HEY JARVIS”");
+            return;
+        }
+        if (command.startsWith(",") || command.startsWith(".")) command = command.substring(1).trim();
+        if (command.isEmpty()) {
+            respond("Yes? I'm listening.");
+        } else {
+            handleCommand(command);
+        }
+    }
+
+    private void scheduleListening(long delayMs) {
+        handler.removeCallbacksAndMessages(null);
+        handler.postDelayed(() -> {
+            if (screenActive && !isFinishing() && !listening) startListening();
+        }, delayMs);
     }
 
     private void handleCommand(String raw) {
@@ -181,7 +228,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         } else if (lower.contains("open settings") || lower.equals("settings")) {
             respond("Opening Android settings.");
             startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
-        } else if (lower.contains("hello") || lower.contains("hi jarvis") || lower.equals("hello jarvis")) {
+        } else if (lower.contains("hello") || lower.equals("hi")) {
             respond("Hello. It's good to hear from you. What can I do for you?");
         } else if (lower.contains("your name") || lower.contains("who are you")) {
             respond("I am JARVIS, your personal assistant. My current edition runs locally on your phone and uses its built-in speech services.");
@@ -241,19 +288,39 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (result == TextToSpeech.SUCCESS) {
             int language = speech.setLanguage(Locale.UK);
             speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
-            if (speechReady) speech.setSpeechRate(0.94f);
+            if (speechReady) {
+                speech.setSpeechRate(0.88f);
+                speech.setPitch(0.88f);
+            }
         }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == AUDIO_PERMISSION && (results.length == 0 || results[0] != PackageManager.PERMISSION_GRANTED))
-            Toast.makeText(this, "Microphone permission is needed for voice control.", Toast.LENGTH_LONG).show();
+        if (requestCode == AUDIO_PERMISSION) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startListening();
+            else Toast.makeText(this, "Microphone permission is needed for hands-free wake word control.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
 
+    @Override protected void onPause() {
+        super.onPause();
+        screenActive = false;
+        handler.removeCallbacksAndMessages(null);
+        if (recognizer != null) { recognizer.cancel(); listening = false; }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        screenActive = true;
+        if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            scheduleListening(500);
+    }
+
     @Override protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
         if (speech != null) { speech.stop(); speech.shutdown(); speech = null; }
         super.onDestroy();
