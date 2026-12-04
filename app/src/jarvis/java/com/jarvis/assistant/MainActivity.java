@@ -19,6 +19,7 @@ import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -35,6 +36,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final String HISTORY = "conversation";
     private LinearLayout conversation;
     private TextView status;
+    private TextView reactor;
+    private EditText messageInput;
+    private android.animation.ValueAnimator reactorAnimator;
     private SpeechRecognizer recognizer;
     private JarvisBrain brain;
     private final StringBuilder aiReplyBuffer = new StringBuilder();
@@ -58,9 +62,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         restoreHistory();
         addLine("JARVIS", "Systems online. Standing by for your command.");
         brain = new JarvisBrain(this, new JarvisBrain.Listener() {
-            @Override public void onStatus(String message) { status.setText(message); }
+            @Override public void onStatus(String message) { setStatus(message); }
             @Override public void onReady() {
-                status.setText("LOCAL AI ONLINE • READY");
+                setStatus("LOCAL AI ONLINE • READY");
                 addLine("JARVIS", "My local intelligence is online. At your service.");
             }
             @Override public void onReplyChunk(String chunk) { aiReplyBuffer.append(chunk); }
@@ -69,12 +73,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 addLine("JARVIS", answer);
                 if (speechReady && speech != null) speech.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis_ai_reply");
                 aiReplyBuffer.setLength(0);
-                status.setText("LOCAL AI ONLINE • STANDBY");
+                setStatus("LOCAL AI ONLINE • STANDBY");
             }
             @Override public void onError(String message) {
                 addLine("JARVIS", message);
                 if (speechReady && speech != null) speech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_ai_error");
-                status.setText("LOCAL AI NEEDS ATTENTION");
+                setStatus("LOCAL AI NEEDS ATTENTION");
             }
         });
         brain.start();
@@ -118,7 +122,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         coreParams.setMargins(0, dp(14), 0, dp(12));
         root.addView(core, coreParams);
         core.addView(hudText("ARC REACTOR / CORE SYSTEM", 10, muted, true));
-        TextView reactor = hudText("◉", 66, cyan, false);
+        reactor = hudText("◉", 66, cyan, false);
         reactor.setGravity(Gravity.CENTER);
         core.addView(reactor, new LinearLayout.LayoutParams(-1, dp(86)));
         status = hudText("SYSTEM ONLINE • STANDBY", 11, cyan, true);
@@ -154,6 +158,32 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         hintParams.setMargins(0, dp(8), 0, 0);
         root.addView(wakeHint, hintParams);
 
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        messageInput = new EditText(this);
+        messageInput.setSingleLine(true);
+        messageInput.setTextColor(Color.rgb(218, 238, 248));
+        messageInput.setHintTextColor(muted);
+        messageInput.setHint("Type a message to JARVIS…");
+        messageInput.setTextSize(14);
+        messageInput.setPadding(dp(12), 0, dp(8), 0);
+        messageInput.setBackground(hudPanel().getBackground());
+        inputRow.addView(messageInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button send = makeButton("SEND");
+        send.setTextSize(11);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(dp(82), dp(48));
+        sendParams.setMargins(dp(8), 0, 0, 0);
+        inputRow.addView(send, sendParams);
+        send.setOnClickListener(v -> sendTypedCommand());
+        messageInput.setOnEditorActionListener((v, actionId, event) -> {
+            sendTypedCommand();
+            return true;
+        });
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(50));
+        inputParams.setMargins(0, dp(6), 0, dp(6));
+        root.addView(inputRow, inputParams);
+
         Button standby = makeButton("DISABLE LISTENING");
         standby.setTextSize(11);
         standby.setOnClickListener(v -> { stopWakeService(); status.setText("MICROPHONE STANDBY OFF"); });
@@ -170,6 +200,18 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         clearParams.setMargins(0, dp(7), 0, 0);
         root.addView(clear, clearParams);
         setContentView(root);
+        reactorAnimator = android.animation.ValueAnimator.ofFloat(0.94f, 1.04f);
+        reactorAnimator.setDuration(1500);
+        reactorAnimator.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        reactorAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        reactorAnimator.addUpdateListener(a -> {
+            if (reactor != null) {
+                float scale = (Float) a.getAnimatedValue();
+                reactor.setScaleX(scale);
+                reactor.setScaleY(scale);
+            }
+        });
+        reactorAnimator.start();
     }
 
     private TextView hudText(String value, int size, int colour, boolean bold) {
@@ -241,7 +283,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return;
         }
         startWakeService();
-        status.setText("●  MICROPHONE STANDBY ACTIVE");
+        setStatus("WAKE WORD STANDBY • SAY “HEY JARVIS”");
     }
 
     private void captureSpokenCommand() {
@@ -253,13 +295,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (recognizer != null) { recognizer.destroy(); recognizer = null; }
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) { status.setText("LISTENING FOR YOUR COMMAND"); }
-                @Override public void onBeginningOfSpeech() { status.setText("COMMAND RECEIVED"); }
+                @Override public void onReadyForSpeech(Bundle params) { setStatus("WAKE WORD RECOGNISED • LISTENING"); }
+                @Override public void onBeginningOfSpeech() { setStatus("VOICE COMMAND RECEIVED"); }
                 @Override public void onRmsChanged(float rmsdB) { }
                 @Override public void onBufferReceived(byte[] buffer) { }
-                @Override public void onEndOfSpeech() { status.setText("PROCESSING"); }
+                @Override public void onEndOfSpeech() { setStatus("PROCESSING COMMAND…"); }
                 @Override public void onError(int error) {
-                    status.setText("READY • SAY “HEY JARVIS” AGAIN");
+                    setStatus("READY • SAY “HEY JARVIS” AGAIN");
                     if (speech != null && speechReady) speech.speak("I didn't catch that. Please try again.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_retry");
                     if (recognizer != null) { recognizer.destroy(); recognizer = null; }
                     handler.postDelayed(() -> { if (!isFinishing()) startListening(); }, 1800);
@@ -282,7 +324,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             request.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
             recognizer.startListening(request);
         } catch (Exception error) {
-            status.setText("VOICE INPUT UNAVAILABLE");
+            setStatus("VOICE INPUT UNAVAILABLE");
             respond("I'm unable to access speech recognition at present.");
         }
     }
@@ -302,7 +344,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
         }
         if (!activated) {
-            status.setText("LISTENING FOR “HEY JARVIS”");
+            setStatus("LISTENING FOR “HEY JARVIS”");
             return;
         }
         if (command.startsWith(",") || command.startsWith(".")) command = command.substring(1).trim();
@@ -353,10 +395,33 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             addLine("JARVIS", "Of course.");
         } else if (brain != null && brain.isReady()) {
             aiReplyBuffer.setLength(0);
-            status.setText("JARVIS IS THINKING…");
+            setStatus("JARVIS IS THINKING…");
             brain.send(command);
         } else {
             respond("My local intelligence is still initialising. Please give me a moment, sir.");
+        }
+    }
+
+    private void sendTypedCommand() {
+        if (messageInput == null) return;
+        String message = messageInput.getText().toString().trim();
+        if (message.isEmpty()) return;
+        messageInput.setText("");
+        setStatus("TEXT COMMAND RECEIVED • PROCESSING");
+        handleCommand(message);
+    }
+
+    private void setStatus(String message) {
+        if (status != null) status.setText(message);
+        if (reactor != null) {
+            String state = message == null ? "" : message.toUpperCase(Locale.UK);
+            boolean active = state.contains("RECOGNISED") || state.contains("LISTENING")
+                    || state.contains("RECEIVED") || state.contains("THINKING")
+                    || state.contains("PROCESSING") || state.contains("SPEAKING");
+            reactor.setText(active ? "◉" : "◎");
+            reactor.setTextColor(active ? Color.rgb(73, 245, 255) : cyan);
+            float scale = active ? 1.16f : 1.0f;
+            reactor.animate().scaleX(scale).scaleY(scale).setDuration(active ? 180 : 350).start();
         }
     }
 
@@ -397,6 +462,17 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             int language = speech.setLanguage(Locale.UK);
             speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
             if (speechReady) {
+                speech.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) {
+                        handler.post(() -> setStatus("JARVIS SPEAKING…"));
+                    }
+                    @Override public void onDone(String utteranceId) {
+                        handler.post(() -> setStatus("LOCAL AI ONLINE • STANDBY"));
+                    }
+                    @Override public void onError(String utteranceId) {
+                        handler.post(() -> setStatus("LOCAL AI ONLINE • STANDBY"));
+                    }
+                });
                 speech.setSpeechRate(0.86f);
                 speech.setPitch(0.82f);
                 // Prefer an installed British English voice. Its timbre depends on
@@ -442,6 +518,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+        if (reactorAnimator != null) { reactorAnimator.cancel(); reactorAnimator = null; }
         if (speech != null) { speech.stop(); speech.shutdown(); speech = null; }
         if (brain != null) { brain.close(); brain = null; }
         super.onDestroy();
