@@ -20,6 +20,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    kotlinOptions { jvmTarget = '17' }
+
     // Compile only the clean JARVIS implementation. The inherited, broken
     // OpenJarvis sources remain untouched but are excluded from this app.
     sourceSets {
