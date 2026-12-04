@@ -11,13 +11,13 @@
         </intent>
     </queries>
     <application
-        <uses-native-library android:name="libvndksupport.so" android:required="false" />
-        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         android:allowBackup="true"
         android:label="JARVIS"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <service
             android:name="com.jarvis.assistant.WakeWordService"
             android:enabled="true"
