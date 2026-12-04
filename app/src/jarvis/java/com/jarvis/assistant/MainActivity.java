@@ -473,19 +473,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                         handler.post(() -> setStatus("LOCAL AI ONLINE • STANDBY"));
                     }
                 });
-                speech.setSpeechRate(0.86f);
-                speech.setPitch(0.82f);
-                // Prefer an installed British English voice. Its timbre depends on
-                // the speech engine and voices available on this handset.
+                // Keep the voice at a natural conversational pace and pitch.
+                // The previous low pitch/rate combination made the handset voice
+                // sound unnaturally synthetic and slow.
+                speech.setSpeechRate(0.94f);
+                speech.setPitch(0.96f);
+                // Prefer the highest-quality installed offline British English voice.
+                // This avoids network-dependent speech delays while choosing the
+                // best local voice exposed by the device's TTS engine.
                 if (Build.VERSION.SDK_INT >= 21 && speech.getVoices() != null) {
+                    android.speech.tts.Voice bestBritishVoice = null;
                     for (android.speech.tts.Voice voice : speech.getVoices()) {
                         if (voice.getLocale() != null
+                                && "en".equalsIgnoreCase(voice.getLocale().getLanguage())
                                 && "GB".equalsIgnoreCase(voice.getLocale().getCountry())
-                                && !voice.isNetworkConnectionRequired()) {
-                            speech.setVoice(voice);
-                            break;
+                                && !voice.isNetworkConnectionRequired()
+                                && (bestBritishVoice == null
+                                    || voice.getQuality() > bestBritishVoice.getQuality())) {
+                            bestBritishVoice = voice;
                         }
                     }
+                    if (bestBritishVoice != null) speech.setVoice(bestBritishVoice);
                 }
             }
         }
