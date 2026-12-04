@@ -55,7 +55,7 @@ public class WakeWordService extends Service {
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         return builder.setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
                 .setContentTitle("JARVIS is on standby")
-                .setContentText("On-device detection: “Hey JARVIS” • Tap to open")
+                .setContentText("Sensitive on-device detection: “Hey JARVIS” • Tap to open")
                 .setContentIntent(pending).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build();
     }
 
@@ -64,7 +64,7 @@ public class WakeWordService extends Service {
         try {
             detector = new OpenWakeWord.Builder(this)
                     .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
-                    .setThreshold(0.5f)
+                    .setThreshold(0.30f)
                     .setDebounceMs(2500L)
                     .build();
             active = true;
