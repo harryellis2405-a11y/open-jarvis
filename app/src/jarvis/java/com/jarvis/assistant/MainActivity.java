@@ -262,6 +262,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     status.setText("READY • SAY “HEY JARVIS” AGAIN");
                     if (speech != null && speechReady) speech.speak("I didn't catch that. Please try again.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_retry");
                     if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+                    handler.postDelayed(() -> { if (!isFinishing()) startListening(); }, 1800);
                 }
                 @Override public void onResults(Bundle results) {
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -269,6 +270,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     if (recognizer != null) { recognizer.destroy(); recognizer = null; }
                     if (command.trim().isEmpty()) respond("I didn't catch that. Please try again.");
                     else handleCommand(command);
+                    handler.postDelayed(() -> { if (!isFinishing()) startListening(); }, 2200);
                 }
                 @Override public void onPartialResults(Bundle partialResults) { }
                 @Override public void onEvent(int eventType, Bundle params) { }
