@@ -54,7 +54,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         speech = new TextToSpeech(this, this);
         buildInterface();
         restoreHistory();
-        addLine("JARVIS", "Good evening. JARVIS is online. Say “Hey JARVIS” whenever you need me.");
+        addLine("JARVIS", "Systems online. Standing by for your command.");
+        startWakeService();
+        String firstCommand = getIntent().getStringExtra("jarvis_wake_command");
+        if (firstCommand != null && !firstCommand.isEmpty()) handleCommand(firstCommand);
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
@@ -70,7 +73,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         root.setBackgroundColor(background);
 
         TextView brand = new TextView(this);
-        brand.setText("J A R V I S");
+        brand.setText("J.A.R.V.I.S");
         brand.setTextColor(cyan);
         brand.setTextSize(25);
         brand.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
@@ -78,7 +81,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         root.addView(brand, new LinearLayout.LayoutParams(-1, dp(42)));
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("PERSONAL AI  •  VOICE INTERFACE");
+        subtitle.setText("TACTICAL ASSISTANT SYSTEM  /  MK I");
         subtitle.setTextColor(muted);
         subtitle.setTextSize(10);
         subtitle.setGravity(Gravity.CENTER);
@@ -91,7 +94,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         root.addView(line, lineParams);
 
         status = new TextView(this);
-        status.setText("SYSTEM READY");
+        status.setText("●  SYSTEM ONLINE  /  STANDBY");
         status.setTextColor(cyan);
         status.setTextSize(11);
         status.setGravity(Gravity.CENTER);
@@ -105,13 +108,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         TextView wakeHint = new TextView(this);
-        wakeHint.setText("HANDS-FREE  •  SAY “HEY JARVIS”");
+        wakeHint.setText("WAKE WORD ACTIVE  •  “HEY JARVIS”");
         wakeHint.setTextColor(cyan);
         wakeHint.setTextSize(12);
         wakeHint.setGravity(Gravity.CENTER);
         root.addView(wakeHint, new LinearLayout.LayoutParams(-1, dp(58)));
 
-        Button clear = makeButton("CLEAR CONVERSATION");
+        Button standby = makeButton("DISABLE MICROPHONE STANDBY");\n        standby.setTextSize(10);\n        standby.setOnClickListener(v -> { stopWakeService(); status.setText("MICROPHONE STANDBY OFF"); });\n        LinearLayout.LayoutParams standbyParams = new LinearLayout.LayoutParams(-1, dp(42));\n        root.addView(standby, standbyParams);\n\n        Button clear = makeButton("CLEAR CONVERSATION");
         clear.setTextSize(10);
         clear.setOnClickListener(v -> {
             conversation.removeAllViews();
@@ -134,7 +137,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         return button;
     }
 
-    private void startListening() {
+    private void startWakeService() {\n        Intent service = new Intent(this, WakeWordService.class);\n        service.setAction(WakeWordService.ACTION_START);\n        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);\n    }\n\n    private void stopWakeService() {\n        Intent service = new Intent(this, WakeWordService.class);\n        service.setAction(WakeWordService.ACTION_STOP);\n        startService(service);\n    }\n\n    @Override protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);\n        setIntent(intent);\n        String command = intent.getStringExtra("jarvis_wake_command");\n        if (command != null && !command.isEmpty()) handleCommand(command);\n        else status.setText("●  SYSTEM ONLINE  /  STANDBY");\n    }\n\n    private void startListening() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
@@ -298,7 +301,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == AUDIO_PERMISSION) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startListening();
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startWakeService();
             else Toast.makeText(this, "Microphone permission is needed for hands-free wake word control.", Toast.LENGTH_LONG).show();
         }
     }
