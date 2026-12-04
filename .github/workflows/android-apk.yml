@@ -1,10 +1,9 @@
-# Build workflow for the Android phone APK.
-name: Build Android APK
+name: Build JARVIS Android APK
 
 on:
   push:
     branches:
-      - jarvis/name-only
+      - jarvis/standalone
   workflow_dispatch:
 
 permissions:
@@ -16,25 +15,21 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Gradle 8.2
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2'
-
-      - name: Build debug APK
+      - name: Build JARVIS APK
         run: gradle --no-daemon --max-workers=2 :app:assembleDebug --stacktrace
-
-      - name: Upload APK
+      - name: Upload JARVIS APK
         uses: actions/upload-artifact@v4
         with:
-          name: OpenJarvis-debug-apk
+          name: JARVIS-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
