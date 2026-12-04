@@ -68,68 +68,113 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private void buildInterface() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(22), dp(20), dp(16));
-        root.setBackgroundColor(background);
+        root.setPadding(dp(18), dp(18), dp(18), dp(14));
+        root.setBackgroundColor(Color.rgb(3, 9, 18));
 
-        TextView brand = new TextView(this);
-        brand.setText("J.A.R.V.I.S");
-        brand.setTextColor(cyan);
-        brand.setTextSize(25);
-        brand.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        TextView brand = hudText("J.A.R.V.I.S", 22, cyan, true);
+        top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        TextView version = hudText("MK II / PERSONAL SYSTEM", 9, muted, true);
+        version.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        top.addView(version);
+        root.addView(top);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("TACTICAL ASSISTANT SYSTEM  /  MK I");
-        subtitle.setTextColor(muted);
-        subtitle.setTextSize(10);
-        subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(26)));
+        View rule = new View(this);
+        rule.setBackgroundColor(Color.rgb(22, 91, 119));
+        root.addView(rule, new LinearLayout.LayoutParams(-1, dp(1)));
 
-        View line = new View(this);
-        line.setBackgroundColor(Color.rgb(20, 75, 98));
-        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(-1, dp(1));
-        lineParams.setMargins(0, dp(12), 0, dp(12));
-        root.addView(line, lineParams);
-
-        status = new TextView(this);
-        status.setText("●  SYSTEM ONLINE  /  STANDBY");
-        status.setTextColor(cyan);
-        status.setTextSize(11);
+        LinearLayout core = hudPanel();
+        core.setGravity(Gravity.CENTER);
+        core.setPadding(dp(14), dp(15), dp(14), dp(15));
+        LinearLayout.LayoutParams coreParams = new LinearLayout.LayoutParams(-1, dp(174));
+        coreParams.setMargins(0, dp(14), 0, dp(12));
+        root.addView(core, coreParams);
+        core.addView(hudText("ARC REACTOR / CORE SYSTEM", 10, muted, true));
+        TextView reactor = hudText("◉", 66, cyan, false);
+        reactor.setGravity(Gravity.CENTER);
+        core.addView(reactor, new LinearLayout.LayoutParams(-1, dp(86)));
+        status = hudText("SYSTEM ONLINE • STANDBY", 11, cyan, true);
         status.setGravity(Gravity.CENTER);
-        root.addView(status, new LinearLayout.LayoutParams(-1, dp(28)));
+        core.addView(status);
 
+        LinearLayout telemetry = new LinearLayout(this);
+        telemetry.setOrientation(LinearLayout.HORIZONTAL);
+        telemetry.setGravity(Gravity.CENTER);
+        addTelemetry(telemetry, "VOICE", "EN-GB");
+        addTelemetry(telemetry, "MODE", "LOCAL");
+        addTelemetry(telemetry, "MEMORY", "ON DEVICE");
+        LinearLayout.LayoutParams telemetryParams = new LinearLayout.LayoutParams(-1, dp(66));
+        telemetryParams.setMargins(0, 0, 0, dp(12));
+        root.addView(telemetry, telemetryParams);
+
+        LinearLayout comms = hudPanel();
+        comms.setOrientation(LinearLayout.VERTICAL);
+        comms.setPadding(dp(12), dp(10), dp(12), dp(8));
+        comms.addView(hudText("SECURE COMMUNICATIONS / LIVE TRANSCRIPT", 10, cyan, true),
+                new LinearLayout.LayoutParams(-1, dp(26)));
         ScrollView scroll = new ScrollView(this);
         conversation = new LinearLayout(this);
         conversation.setOrientation(LinearLayout.VERTICAL);
-        conversation.setPadding(0, dp(8), 0, dp(12));
+        conversation.setPadding(0, dp(6), 0, dp(10));
         scroll.addView(conversation);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        comms.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(comms, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView wakeHint = new TextView(this);
-        wakeHint.setText("WAKE WORD ACTIVE  •  “HEY JARVIS”");
-        wakeHint.setTextColor(cyan);
-        wakeHint.setTextSize(12);
+        TextView wakeHint = hudText("VOICE INTERFACE • SAY “HEY JARVIS”", 10, cyan, true);
         wakeHint.setGravity(Gravity.CENTER);
-        root.addView(wakeHint, new LinearLayout.LayoutParams(-1, dp(58)));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, dp(42));
+        hintParams.setMargins(0, dp(8), 0, 0);
+        root.addView(wakeHint, hintParams);
 
-        Button standby = makeButton("DISABLE MICROPHONE STANDBY");
-        standby.setTextSize(10);
+        Button standby = makeButton("DISABLE LISTENING");
+        standby.setTextSize(11);
         standby.setOnClickListener(v -> { stopWakeService(); status.setText("MICROPHONE STANDBY OFF"); });
-        LinearLayout.LayoutParams standbyParams = new LinearLayout.LayoutParams(-1, dp(42));
-        root.addView(standby, standbyParams);
+        root.addView(standby, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        Button clear = makeButton("CLEAR CONVERSATION");
+        Button clear = makeButton("CLEAR TRANSCRIPT");
         clear.setTextSize(10);
         clear.setOnClickListener(v -> {
             conversation.removeAllViews();
             memory.edit().remove(HISTORY).apply();
-            respond("Conversation cleared. My saved conversation history has been reset.");
+            respond("Transcript cleared. Your saved note remains available.");
         });
-        LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(-1, dp(40));
-        clearParams.setMargins(0, dp(8), 0, 0);
+        LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(-1, dp(38));
+        clearParams.setMargins(0, dp(7), 0, 0);
         root.addView(clear, clearParams);
         setContentView(root);
+    }
+
+    private TextView hudText(String value, int size, int colour, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextColor(colour);
+        view.setTextSize(size);
+        view.setLetterSpacing(0.10f);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return view;
+    }
+
+    private LinearLayout hudPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(Color.rgb(7, 22, 36));
+        shape.setCornerRadius(dp(9));
+        shape.setStroke(dp(1), Color.rgb(18, 74, 98));
+        panel.setBackground(shape);
+        return panel;
+    }
+
+    private void addTelemetry(LinearLayout parent, String heading, String value) {
+        LinearLayout cell = hudPanel();
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER);
+        cell.addView(hudText(heading, 8, muted, true));
+        cell.addView(hudText(value, 10, cyan, true));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1f);
+        p.setMargins(dp(3), 0, dp(3), 0);
+        parent.addView(cell, p);
     }
 
     private Button makeButton(String label) {
@@ -278,8 +323,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             int language = speech.setLanguage(Locale.UK);
             speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
             if (speechReady) {
-                speech.setSpeechRate(0.88f);
-                speech.setPitch(0.88f);
+                speech.setSpeechRate(0.86f);
+                speech.setPitch(0.82f);
+                // Prefer an installed British English voice. Its timbre depends on
+                // the speech engine and voices available on this handset.
+                if (Build.VERSION.SDK_INT >= 21 && speech.getVoices() != null) {
+                    for (android.speech.tts.Voice voice : speech.getVoices()) {
+                        if (voice.getLocale() != null
+                                && "GB".equalsIgnoreCase(voice.getLocale().getCountry())
+                                && !voice.isNetworkConnectionRequired()) {
+                            speech.setVoice(voice);
+                            break;
+                        }
+                    }
+                }
             }
         }
     }
