@@ -55,7 +55,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         buildInterface();
         restoreHistory();
         addLine("JARVIS", "Systems online. Standing by for your command.");
-        startWakeService();
         String firstCommand = getIntent().getStringExtra("jarvis_wake_command");
         if (firstCommand != null && !firstCommand.isEmpty()) handleCommand(firstCommand);
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
@@ -114,7 +113,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         wakeHint.setGravity(Gravity.CENTER);
         root.addView(wakeHint, new LinearLayout.LayoutParams(-1, dp(58)));
 
-        Button standby = makeButton("DISABLE MICROPHONE STANDBY");\n        standby.setTextSize(10);\n        standby.setOnClickListener(v -> { stopWakeService(); status.setText("MICROPHONE STANDBY OFF"); });\n        LinearLayout.LayoutParams standbyParams = new LinearLayout.LayoutParams(-1, dp(42));\n        root.addView(standby, standbyParams);\n\n        Button clear = makeButton("CLEAR CONVERSATION");
+        Button standby = makeButton("DISABLE MICROPHONE STANDBY");
+        standby.setTextSize(10);
+        standby.setOnClickListener(v -> { stopWakeService(); status.setText("MICROPHONE STANDBY OFF"); });
+        LinearLayout.LayoutParams standbyParams = new LinearLayout.LayoutParams(-1, dp(42));
+        root.addView(standby, standbyParams);
+
+        Button clear = makeButton("CLEAR CONVERSATION");
         clear.setTextSize(10);
         clear.setOnClickListener(v -> {
             conversation.removeAllViews();
@@ -137,53 +142,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         return button;
     }
 
-    private void startWakeService() {\n        Intent service = new Intent(this, WakeWordService.class);\n        service.setAction(WakeWordService.ACTION_START);\n        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);\n    }\n\n    private void stopWakeService() {\n        Intent service = new Intent(this, WakeWordService.class);\n        service.setAction(WakeWordService.ACTION_STOP);\n        startService(service);\n    }\n\n    @Override protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);\n        setIntent(intent);\n        String command = intent.getStringExtra("jarvis_wake_command");\n        if (command != null && !command.isEmpty()) handleCommand(command);\n        else status.setText("●  SYSTEM ONLINE  /  STANDBY");\n    }\n\n    private void startListening() {
+    private void startWakeService() {
+        Intent service = new Intent(this, WakeWordService.class);
+        service.setAction(WakeWordService.ACTION_START);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
+    }
+
+    private void stopWakeService() {
+        Intent service = new Intent(this, WakeWordService.class);
+        service.setAction(WakeWordService.ACTION_STOP);
+        startService(service);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);\n        setIntent(intent);\n        String command = intent.getStringExtra("jarvis_wake_command");\n        if (command != null && !command.isEmpty()) handleCommand(command);\n        else status.setText("●  SYSTEM ONLINE  /  STANDBY");\n    }\n\n    private void startListening() {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION);
             return;
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.setText("SPEECH RECOGNITION UNAVAILABLE");
-            respond("Speech recognition is not available on this device. Please enable a speech recognition service in Android settings.");
-            return;
-        }
-        try {
-            if (recognizer != null) recognizer.destroy();
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) { listening = true; status.setText("LISTENING FOR “HEY JARVIS”"); }
-                @Override public void onBeginningOfSpeech() { status.setText("I'M LISTENING"); }
-                @Override public void onRmsChanged(float rmsdB) { }
-                @Override public void onBufferReceived(byte[] buffer) { }
-                @Override public void onEndOfSpeech() { status.setText("PROCESSING…"); }
-                @Override public void onError(int error) {
-                    listening = false;
-                    status.setText("RE-ARMING WAKE WORD…");
-                    scheduleListening(900);
-                }
-                @Override public void onResults(Bundle results) {
-                    listening = false;
-                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty()) processWakePhrase(matches.get(0));
-                    else status.setText("LISTENING FOR “HEY JARVIS”");
-                    scheduleListening(3000);
-                }
-                @Override public void onPartialResults(Bundle partialResults) { }
-                @Override public void onEvent(int eventType, Bundle params) { }
-            });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GB");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say Hey JARVIS");
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            recognizer.startListening(intent);
-        } catch (Exception ex) {
-            listening = false;
-            status.setText("WAKE WORD UNAVAILABLE");
-            scheduleListening(2500);
-        }
+        startWakeService();
+        status.setText("●  MICROPHONE STANDBY ACTIVE");
     }
 
     private void processWakePhrase(String raw) {
