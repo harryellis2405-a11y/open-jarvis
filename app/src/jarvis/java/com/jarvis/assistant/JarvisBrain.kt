@@ -84,8 +84,13 @@ class JarvisBrain(context: Context, private val listener: Listener) {
                 )
                 ready = true
                 main.post { if (!closed) listener.onReady() }
-            } catch (e: Exception) {
-                postError("Local AI could not start: ${e.message ?: e.javaClass.simpleName}")
+            } catch (e: Throwable) {
+                val detail = if (e is OutOfMemoryError) {
+                    "The phone ran short of memory while loading the local AI. Close a few apps and try again."
+                } else {
+                    "Local AI could not start: ${e.message ?: e.javaClass.simpleName}"
+                }
+                postError(detail)
             }
         }
     }
@@ -106,8 +111,13 @@ class JarvisBrain(context: Context, private val listener: Listener) {
                     main.post { if (!closed) listener.onReplyChunk(piece) }
                 }
                 main.post { if (!closed) listener.onReplyComplete(answer.toString()) }
-            } catch (e: Exception) {
-                postError("I encountered a problem generating that response: ${e.message ?: "unknown error"}")
+            } catch (e: Throwable) {
+                val detail = if (e is OutOfMemoryError) {
+                    "I ran short of memory while preparing that reply. Please try a shorter request."
+                } else {
+                    "I encountered a problem generating that response: ${e.message ?: e.javaClass.simpleName}"
+                }
+                postError(detail)
             }
         }
     }
