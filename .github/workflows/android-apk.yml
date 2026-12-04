@@ -4,7 +4,7 @@ name: Build Android APK
 on:
   push:
     branches:
-      - jarvis/initial-build-fixes
+      - jarvis/name-only
   workflow_dispatch:
 
 permissions:
